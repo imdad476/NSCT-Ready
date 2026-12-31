@@ -1,0 +1,38 @@
+name: Sync fork from upstream (dirsaqib/NSCT-Ready)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sync-fork
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork main (full history)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fetch upstream (read-only, public)
+        run: |
+          git remote add upstream https://github.com/dirsaqib/NSCT-Ready.git
+          git fetch upstream main
+      - name: Fast-forward only, never overwrite
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          LOCAL=$(git rev-parse main)
+          UPSTREAM=$(git rev-parse upstream/main)
+          BASE=$(git merge-base main upstream/main)
+          if [ "$LOCAL" = "$UPSTREAM" ]; then
+            echo "Already in sync at $LOCAL. Nothing to do."
+          elif [ "$BASE" = "$LOCAL" ]; then
+            echo "Fork is behind. Fast-forwarding to $UPSTREAM"
+            git merge --ff-only upstream/main
+            git push origin main
+          else
+            echo "::error::Fork main has diverged from upstream. Stopping. No overwrite, no force-push."
+            exit 1
+          fi
