@@ -19,7 +19,7 @@ jobs:
         run: |
           git remote add upstream https://github.com/dirsaqib/NSCT-Ready.git
           git fetch upstream main
-      - name: Fast-forward only, never overwrite
+      - name: Sync (ff, or merge only if sole fork change is the workflow file)
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -27,12 +27,21 @@ jobs:
           UPSTREAM=$(git rev-parse upstream/main)
           BASE=$(git merge-base main upstream/main)
           if [ "$LOCAL" = "$UPSTREAM" ]; then
-            echo "Already in sync at $LOCAL. Nothing to do."
+            echo "Already in sync at $LOCAL."
           elif [ "$BASE" = "$LOCAL" ]; then
             echo "Fork is behind. Fast-forwarding to $UPSTREAM"
             git merge --ff-only upstream/main
             git push origin main
           else
-            echo "::error::Fork main has diverged from upstream. Stopping. No overwrite, no force-push."
-            exit 1
+            EXTRA=$(git log --name-only --pretty=format: upstream/main..main | grep -v "^$" | grep -Fvx ".github/workflows/sync-fork.yml" | sort -u)
+            if [ -z "$EXTRA" ]; then
+              echo "Fork is ahead only by the sync workflow file. Merging upstream changes in."
+              git merge --no-edit upstream/main || { git merge --abort; echo "::error::Merge conflict with upstream. Aborted. No overwrite."; exit 1; }
+              git push origin main
+            else
+              echo "::error::Fork has unexpected changes not in upstream. Stopping. No overwrite, no force-push."
+              echo "Unexpected files:"
+              printf "%s\n" "$EXTRA"
+              exit 1
+            fi
           fi
