@@ -1,5 +1,7 @@
 name: Sync fork from upstream (dirsaqib/NSCT-Ready)
 on:
+  schedule:
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
